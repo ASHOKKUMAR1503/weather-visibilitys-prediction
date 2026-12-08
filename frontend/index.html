@@ -1,0 +1,386 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#eef7ff">
+    <meta name="description" content="Predict weather visibility from current weather conditions using machine learning.">
+    <title>WeatherVision | Visibility Forecast</title>
+    <link rel="stylesheet" href="/assets/style.css?v=18">
+</head>
+<body>
+
+    <div class="container">
+
+        <header id="appHeader">
+            <p class="tag"><span class="tag-icon" aria-hidden="true">✦</span> LIVE WEATHER · VISIBILITY FORECAST</p>
+            <h1>Check the visibility<br>
+                <span>around you.</span>
+            </h1>
+            <p class="description">
+                Look up current conditions for a city, or enter them yourself.
+                The model uses those details to estimate visibility.
+            </p>
+        </header>
+
+        <button
+            type="button"
+            class="dashboard-toggle"
+            id="openDashboardBtn"
+            aria-controls="liveDashboard"
+            aria-expanded="false">
+            Open live dashboard
+        </button>
+
+        <section
+            class="live-dashboard"
+            id="liveDashboard"
+            aria-labelledby="liveDashboardTitle"
+            hidden>
+            <button type="button" class="dashboard-back" id="backToPredictionBtn">
+                ← Back to visibility prediction
+            </button>
+            <div class="live-dashboard-heading">
+                <div
+                    class="weather-scene"
+                    id="weatherScene"
+                    data-weather="cloudy"
+                    data-time="day"
+                    aria-hidden="true">
+                    <div class="weather-sun"></div>
+                    <div class="weather-cloud weather-cloud-one"></div>
+                    <div class="weather-cloud weather-cloud-two"></div>
+                    <div class="weather-fog"></div>
+                    <div class="weather-lightning"></div>
+                    <div class="weather-particles">
+                        <span></span><span></span><span></span><span></span>
+                        <span></span><span></span><span></span><span></span>
+                        <span></span><span></span><span></span><span></span>
+                    </div>
+                </div>
+                <div>
+                    <p class="dashboard-eyebrow">LIVE WEATHER DASHBOARD</p>
+                    <h2 id="liveDashboardTitle">Current conditions <span class="live-badge">LIVE</span></h2>
+                    <p class="dashboard-location" id="dashboardLocation">Loading location...</p>
+                </div>
+                <div class="dashboard-time">
+                    <span>LOCAL TIME</span>
+                    <time id="dashboardLocalTime">--:--</time>
+                    <p id="dashboardUpdated" aria-live="polite">Getting current weather...</p>
+                </div>
+            </div>
+            <div class="weather-metrics">
+                <div class="weather-metric metric-temperature">
+                    <span>Temperature</span>
+                    <strong id="dashboardTemperature">-- °C</strong>
+                </div>
+                <div class="weather-metric">
+                    <span>Condition</span>
+                    <strong id="dashboardCondition">--</strong>
+                </div>
+                <div class="weather-metric">
+                    <span>Humidity</span>
+                    <strong id="dashboardHumidity">--%</strong>
+                </div>
+                <div class="weather-metric">
+                    <span>Wind speed</span>
+                    <strong id="dashboardWind">-- km/h</strong>
+                </div>
+                <div class="weather-metric">
+                    <span>Precipitation</span>
+                    <strong id="dashboardPrecipitation">-- mm</strong>
+                </div>
+                <div class="weather-metric">
+                    <span>Observed visibility</span>
+                    <strong id="dashboardVisibility">-- km</strong>
+                </div>
+                <div class="weather-metric">
+                    <span>Cloud cover</span>
+                    <strong id="dashboardCloudCover">--%</strong>
+                </div>
+                <div class="weather-metric">
+                    <span>Pressure</span>
+                    <strong id="dashboardPressure">-- hPa</strong>
+                </div>
+            </div>
+            <p class="dashboard-refresh-note">Weather updates automatically every 10 minutes while this page is open.</p>
+
+            <section class="forecast-section" aria-labelledby="sevenDayTitle">
+                <div class="forecast-heading">
+                    <div>
+                        <p class="dashboard-eyebrow">UPCOMING WEATHER</p>
+                        <h3 id="sevenDayTitle">7-day forecast</h3>
+                    </div>
+                    <p class="forecast-units">Local dates and times</p>
+                </div>
+                <p id="forecastStatus" class="forecast-status" aria-live="polite">
+                    Open the dashboard to load the forecast.
+                </p>
+                <div id="forecastDays" class="forecast-days"></div>
+
+                <div class="forecast-chart-grid">
+                    <figure class="forecast-chart-card">
+                        <figcaption>Day high &amp; night low (°C)</figcaption>
+                        <div
+                            id="temperatureChart"
+                            class="chart-bars chart-double"
+                            role="img"
+                            aria-label="Seven-day daytime high and nighttime low temperatures">
+                        </div>
+                        <div class="chart-legend">
+                            <span><i class="legend-day"></i> Day high</span>
+                            <span><i class="legend-night"></i> Night low</span>
+                        </div>
+                    </figure>
+                    <figure class="forecast-chart-card">
+                        <figcaption>Daily precipitation (mm)</figcaption>
+                        <div
+                            id="precipitationChart"
+                            class="chart-bars chart-single"
+                            role="img"
+                            aria-label="Seven-day daily precipitation amounts">
+                        </div>
+                        <p class="chart-caption">Rain chance is shown on each day.</p>
+                    </figure>
+                    <figure class="forecast-chart-card">
+                        <figcaption>Maximum wind speed (km/h)</figcaption>
+                        <div
+                            id="windChart"
+                            class="chart-bars chart-single"
+                            role="img"
+                            aria-label="Seven-day maximum wind speeds">
+                        </div>
+                    </figure>
+                </div>
+            </section>
+
+            <section class="history-section" aria-labelledby="historyTitle">
+                <div class="forecast-heading">
+                    <div>
+                        <p class="dashboard-eyebrow">PAST WEATHER</p>
+                        <h3 id="historyTitle">Weather history</h3>
+                    </div>
+                    <p class="forecast-units">Hourly history · 1940 onward</p>
+                </div>
+                <p class="history-help">
+                    Choose one date to see its hourly conditions and charts.
+                    Historical data may be delayed by five days; choose a date from 1940 onward.
+                </p>
+                <div class="history-controls">
+                    <label>
+                        Date
+                        <input type="date" id="historyDate">
+                    </label>
+                    <button type="button" id="loadHistoryBtn">Show this day</button>
+                </div>
+                <p id="historyStatus" class="forecast-status" aria-live="polite">
+                    Open the dashboard to load weather history.
+                </p>
+
+                <section id="historyDayDetails" class="history-day-details" aria-live="polite" hidden>
+                    <h4 id="historyDayTitle">Selected day</h4>
+                    <div class="history-detail-grid">
+                        <p>Condition <strong id="historyDayCondition">--</strong></p>
+                        <p>Mean temperature <strong id="historyDayMean">-- °C</strong></p>
+                        <p>High / low <strong id="historyDayRange">-- / -- °C</strong></p>
+                        <p>Total precipitation <strong id="historyDayRain">-- mm</strong></p>
+                        <p>Maximum wind <strong id="historyDayWind">-- km/h</strong></p>
+                        <p>Sunrise / sunset <strong id="historyDaySun">-- / --</strong></p>
+                    </div>
+                </section>
+
+                <div class="history-chart-grid">
+                    <figure class="history-chart-card">
+                        <figcaption>Hourly temperature &amp; feels like (°C)</figcaption>
+                        <div id="historyTemperatureChart" class="history-line-chart"></div>
+                        <div class="chart-legend">
+                            <span><i class="legend-day"></i> Temperature</span>
+                            <span><i class="legend-night"></i> Feels like</span>
+                        </div>
+                    </figure>
+                    <figure class="history-chart-card">
+                        <figcaption>Relative humidity (%)</figcaption>
+                        <div id="historyHumidityChart" class="history-line-chart"></div>
+                    </figure>
+                    <figure class="history-chart-card">
+                        <figcaption>Hourly precipitation (mm)</figcaption>
+                        <div id="historyPrecipitationChart" class="history-line-chart"></div>
+                    </figure>
+                    <figure class="history-chart-card">
+                        <figcaption>Wind speed (km/h)</figcaption>
+                        <div id="historyWindChart" class="history-line-chart"></div>
+                    </figure>
+                    <figure class="history-chart-card">
+                        <figcaption>Cloud cover (%)</figcaption>
+                        <div id="historyCloudChart" class="history-line-chart"></div>
+                    </figure>
+                    <figure class="history-chart-card">
+                        <figcaption>Sea-level pressure (hPa)</figcaption>
+                        <div id="historyPressureChart" class="history-line-chart"></div>
+                    </figure>
+                    <figure class="history-chart-card">
+                        <figcaption>Solar radiation (W/m²)</figcaption>
+                        <div id="historySolarChart" class="history-line-chart"></div>
+                    </figure>
+                </div>
+
+                <section id="historyHeatmapPanel" class="history-heatmap-panel" hidden>
+                    <div class="forecast-heading">
+                        <div>
+                            <p class="dashboard-eyebrow">24-HOUR PATTERNS</p>
+                            <h3>Weather heatmap</h3>
+                        </div>
+                        <p class="forecast-units">Darker colors show higher values for each row</p>
+                    </div>
+                    <div class="history-heatmap-scroll">
+                        <div id="historyHeatmap" class="history-heatmap"></div>
+                    </div>
+                </section>
+
+                <section id="historyHourDetails" class="history-day-details" aria-live="polite" hidden>
+                    <h4 id="historyHourTitle">Selected hour</h4>
+                    <div class="history-detail-grid">
+                        <p>Condition <strong id="historyHourCondition">--</strong></p>
+                        <p>Temperature / feels like <strong id="historyHourTemperature">--</strong></p>
+                        <p>Humidity <strong id="historyHourHumidity">--</strong></p>
+                        <p>Precipitation <strong id="historyHourRain">--</strong></p>
+                        <p>Wind / direction <strong id="historyHourWind">--</strong></p>
+                        <p>Cloud / visibility <strong id="historyHourCloud">--</strong></p>
+                        <p>Pressure <strong id="historyHourPressure">--</strong></p>
+                        <p>Solar radiation <strong id="historyHourSolar">--</strong></p>
+                    </div>
+                </section>
+
+                <div class="history-table-wrap">
+                    <table class="history-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Local time</th>
+                                <th scope="col">Condition</th>
+                                <th scope="col">Temperature</th>
+                                <th scope="col">Humidity</th>
+                                <th scope="col">Rain</th>
+                                <th scope="col">Wind</th>
+                                <th scope="col">Cloud</th>
+                            </tr>
+                        </thead>
+                        <tbody id="historyHours"></tbody>
+                    </table>
+                </div>
+            </section>
+        </section>
+
+        <main class="dashboard" id="predictionPage">
+
+            <section class="card input-card">
+                <div class="section-heading">
+                    <span class="heading-icon" aria-hidden="true">☼</span>
+                    <div>
+                        <h2>Weather conditions</h2>
+                        <p class="subtitle">Enter the details for your forecast.</p>
+                    </div>
+                </div>
+
+                <form id="liveWeatherForm" class="live-form">
+                    <label for="city">Use current weather</label>
+                    <div class="city-picker">
+                        <div class="city-row">
+                            <input type="text" id="city" value="Salem"
+                                   placeholder="Type a city name" maxlength="100"
+                                   autocomplete="off" aria-controls="citySuggestions"
+                                   aria-expanded="false" required>
+                            <button type="submit" id="liveWeatherBtn">Get live weather</button>
+                        </div>
+                        <div class="city-suggestions" id="citySuggestions" hidden></div>
+                    </div>
+                    <p class="live-help" id="liveWeatherStatus">
+                        Search cities and areas worldwide. Add a state or country to narrow common names.
+                    </p>
+                </form>
+
+                <div class="manual-divider"><span>or enter conditions manually</span></div>
+
+                <form id="weatherForm">
+
+                    <label for="temperature">Temperature (°C)</label>
+                    <div class="input-wrap">
+                        <input type="number" id="temperature"
+                               placeholder="e.g. 25" step="any" required>
+                        <span class="input-unit" aria-hidden="true">°C</span>
+                    </div>
+
+                    <label for="windSpeed">Wind Speed (km/h)</label>
+                    <div class="input-wrap">
+                        <input type="number" id="windSpeed"
+                               placeholder="e.g. 12" min="0" step="any" required>
+                        <span class="input-unit" aria-hidden="true">km/h</span>
+                    </div>
+
+                    <label for="humidity">Humidity (%)</label>
+                    <div class="input-wrap">
+                        <input type="number" id="humidity"
+                               placeholder="e.g. 75" min="0" max="100" step="any" required>
+                        <span class="input-unit" aria-hidden="true">%</span>
+                    </div>
+
+                    <label for="precipType">Precipitation Type</label>
+                    <select id="precipType" required>
+                        <option value="">Choose precipitation</option>
+                        <option value="rain">Rain</option>
+                        <option value="snow">Snow</option>
+                        <option value="Unknown">Unknown</option>
+                    </select>
+
+                    <button type="submit" id="predictBtn">
+                        Get visibility forecast <span aria-hidden="true">→</span>
+                    </button>
+
+                </form>
+            </section>
+
+            <section class="card result-card" id="predictionCard" aria-live="polite">
+                <div class="result-topline">
+                    <span class="forecast-label"><span class="status-dot"></span> YOUR FORECAST</span>
+                    <span class="forecast-mark" aria-hidden="true">↗</span>
+                </div>
+
+                <div class="result-content">
+                    <p class="result-heading">PREDICTED VISIBILITY</p>
+                    <h2 id="visibility">--- <span>km</span></h2>
+                    <p id="resultMessage">
+                        Add your weather conditions to see the visibility forecast.
+                    </p>
+
+                    <div class="result-details">
+                        <div class="detail-row" id="liveVisibilityRow" hidden>
+                            <span>Observed visibility</span>
+                            <strong id="liveVisibility">— km</strong>
+                        </div>
+                        <div class="detail-row" id="livePrecipitationRow" hidden>
+                            <span>Current precipitation</span>
+                            <strong id="livePrecipitation">—</strong>
+                        </div>
+                        <div class="detail-row">
+                            <span>Prediction method</span>
+                            <strong>Machine learning</strong>
+                        </div>
+                    </div>
+                    <p id="errorMessage" role="alert"></p>
+                </div>
+            </section>
+
+        </main>
+
+        <footer>
+            <span class="footer-mark" aria-hidden="true">☼</span>
+            <span>WeatherVision</span>
+            <span class="footer-divider">·</span>
+            Powered by ashok data analysts 
+        </footer>
+
+    </div>
+
+    <script src="/assets/script.js?v=14"></script>
+</body>
+</html>
