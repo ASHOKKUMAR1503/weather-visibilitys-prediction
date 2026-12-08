@@ -39,6 +39,10 @@ PHOTON_URL = "https://photon.komoot.io/api/"
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 _nominatim_lock = threading.Lock()
 _last_nominatim_request = 0.0
+_forecast_cache = {}
+_forecast_cache_lock = threading.Lock()
+_FORECAST_CACHE_TTL_SECONDS = 600
+_FORECAST_CACHE_MAX_ENTRIES = 32
 PLACE_TYPES = {
     "city",
     "town",
@@ -448,6 +452,188 @@ def _fetch_wttr_weather(latitude: float, longitude: float) -> dict:
     }
 
 
+def _metno_weather_code(symbol_code: str) -> int:
+    condition = re.sub(
+        r"_(day|night|polartwilight)$",
+        "",
+        symbol_code.casefold()
+    )
+    if "thunder" in condition:
+        return 95
+    if "snow" in condition or "sleet" in condition:
+        return 71
+    if "fog" in condition:
+        return 45
+    if "rain" in condition:
+        return 61
+    if "overcast" in condition:
+        return 3
+    if "cloud" in condition:
+        return 2
+    if "fair" in condition:
+        return 1
+    if "clear" in condition:
+        return 0
+    return 3
+
+
+def _fetch_metno_forecast(latitude: float, longitude: float) -> dict:
+    response = requests.get(
+        "https://api.met.no/weatherapi/locationforecast/2.0/compact",
+        params={"lat": latitude, "lon": longitude},
+        headers={
+            "User-Agent": (
+                "WeatherVisibilityPrediction/1.0 "
+                "https://github.com/ASHOKKUMAR1503/weather-visibilitys-prediction"
+            )
+        },
+        timeout=10
+    )
+    response.raise_for_status()
+    payload = response.json()
+    series = (payload.get("properties") or {}).get("timeseries")
+    if not isinstance(series, list) or not series:
+        raise ValueError("Alternative forecast provider returned no forecast.")
+
+    daily = {}
+    try:
+        first_timestamp = datetime.fromisoformat(
+            series[0]["time"].replace("Z", "+00:00")
+        )
+        first_date = first_timestamp.date()
+        for item in series:
+            observation = datetime.fromisoformat(
+                item["time"].replace("Z", "+00:00")
+            )
+            data = item["data"]
+            details = data["instant"]["details"]
+            temperature = float(details["air_temperature"])
+            wind_speed = float(details["wind_speed"]) * 3.6
+            observation_date = observation.date()
+            date_key = observation_date.isoformat()
+            day = daily.setdefault(date_key, {
+                "temperatures": [],
+                "daytime_temperatures": [],
+                "nighttime_temperatures": [],
+                "precipitation": 0.0,
+                "has_precipitation": False,
+                "wind_speeds": [],
+                "conditions": {}
+            })
+            day["temperatures"].append(temperature)
+            day["wind_speeds"].append(wind_speed)
+            if 6 <= observation.hour < 18:
+                day["daytime_temperatures"].append(temperature)
+            else:
+                night_date = (
+                    observation_date - timedelta(days=1)
+                    if observation.hour < 6
+                    else observation_date
+                )
+                night_day = daily.setdefault(night_date.isoformat(), {
+                    "temperatures": [],
+                    "daytime_temperatures": [],
+                    "nighttime_temperatures": [],
+                    "precipitation": 0.0,
+                    "has_precipitation": False,
+                    "wind_speeds": [],
+                    "conditions": {}
+                })
+                night_day["nighttime_temperatures"].append(temperature)
+
+            forecast_period = None
+            for period_name in (
+                "next_1_hours",
+                "next_6_hours",
+                "next_12_hours"
+            ):
+                period = data.get(period_name)
+                if period:
+                    forecast_period = period
+                    break
+            if forecast_period:
+                period_details = forecast_period.get("details") or {}
+                precipitation = period_details.get("precipitation_amount")
+                if precipitation is not None:
+                    day["precipitation"] += float(precipitation)
+                    day["has_precipitation"] = True
+                symbol = (
+                    (forecast_period.get("summary") or {}).get("symbol_code")
+                )
+                if symbol:
+                    weather_code = _metno_weather_code(symbol)
+                    day["conditions"][weather_code] = (
+                        day["conditions"].get(weather_code, 0) + 1
+                    )
+    except (AttributeError, KeyError, TypeError, ValueError) as exc:
+        raise ValueError(
+            "Alternative forecast provider returned invalid data."
+        ) from exc
+
+    forecast_days = []
+    for day_offset in range(7):
+        forecast_date = (first_date + timedelta(days=day_offset)).isoformat()
+        values = daily.get(forecast_date)
+        if not values or not values["temperatures"]:
+            raise ValueError(
+                "Alternative forecast provider returned incomplete days."
+            )
+        weather_code = max(
+            values["conditions"],
+            key=values["conditions"].get
+        ) if values["conditions"] else 3
+        daytime_temperatures = values["daytime_temperatures"]
+        nighttime_temperatures = values["nighttime_temperatures"]
+        forecast_days.append({
+            "date": forecast_date,
+            "condition": WEATHER_CONDITIONS.get(
+                weather_code,
+                "Variable conditions"
+            ),
+            "day_high_c": round(max(
+                daytime_temperatures or values["temperatures"]
+            ), 1),
+            "night_low_c": round(min(
+                nighttime_temperatures or values["temperatures"]
+            ), 1),
+            "daily_high_c": round(max(values["temperatures"]), 1),
+            "daily_low_c": round(min(values["temperatures"]), 1),
+            "precipitation_probability_percent": None,
+            "precipitation_mm": round(values["precipitation"], 1),
+            "wind_speed_max_kmh": round(max(values["wind_speeds"]), 1),
+            "sunrise": None,
+            "sunset": None
+        })
+
+    return {
+        "timezone": "UTC",
+        "source": "MET Norway",
+        "days": forecast_days
+    }
+
+
+def _get_cached_forecast(cache_key):
+    with _forecast_cache_lock:
+        cache_entry = _forecast_cache.get(cache_key)
+        if cache_entry is None:
+            return None
+        cached_at, forecast = cache_entry
+        if time.monotonic() - cached_at < _FORECAST_CACHE_TTL_SECONDS:
+            return forecast
+        del _forecast_cache[cache_key]
+    return None
+
+
+def _store_cached_forecast(cache_key, forecast):
+    with _forecast_cache_lock:
+        if (
+            cache_key not in _forecast_cache
+            and len(_forecast_cache) >= _FORECAST_CACHE_MAX_ENTRIES
+        ):
+            _forecast_cache.pop(next(iter(_forecast_cache)))
+        _forecast_cache[cache_key] = (time.monotonic(), forecast)
+
+
 @app.get("/live-weather")
 def live_weather(
     city: str = Query(default="Salem", min_length=1, max_length=100),
@@ -647,6 +833,11 @@ def weather_forecast(
     latitude: float = Query(..., ge=-90, le=90),
     longitude: float = Query(..., ge=-180, le=180)
 ):
+    cache_key = (round(latitude, 4), round(longitude, 4))
+    cached_forecast = _get_cached_forecast(cache_key)
+    if cached_forecast is not None:
+        return cached_forecast
+
     try:
         response = requests.get(
             "https://api.open-meteo.com/v1/forecast",
@@ -667,11 +858,16 @@ def weather_forecast(
         )
         response.raise_for_status()
         weather = response.json()
-    except requests.RequestException as exc:
-        raise HTTPException(
-            status_code=502,
-            detail=f"Seven-day forecast service is unavailable: {exc}"
-        ) from exc
+    except requests.RequestException:
+        try:
+            fallback_forecast = _fetch_metno_forecast(latitude, longitude)
+        except (requests.RequestException, ValueError) as fallback_error:
+            raise HTTPException(
+                status_code=502,
+                detail="Seven-day forecast is temporarily unavailable."
+            ) from fallback_error
+        _store_cached_forecast(cache_key, fallback_forecast)
+        return fallback_forecast
 
     daily = weather.get("daily") or {}
     hourly = weather.get("hourly") or {}
@@ -788,10 +984,13 @@ def weather_forecast(
                 detail="Live forecast service returned invalid daily data."
             ) from exc
 
-    return {
+    forecast_result = {
         "timezone": weather["timezone"],
+        "source": "Open-Meteo",
         "days": forecast_days
     }
+    _store_cached_forecast(cache_key, forecast_result)
+    return forecast_result
 
 @app.get("/history")
 def weather_history(
