@@ -5,7 +5,6 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from datetime import date, datetime, timedelta
 import joblib
-import math
 import pandas as pd
 from pathlib import Path
 import re
@@ -30,11 +29,11 @@ app.mount(
 )
 
 # Load ML model
-MODEL_PATH = BASE_DIR / "models" / "best_weather_model.pkl"
+MODEL_PATH = BASE_DIR / "models" / "deploy_weather_model.pkl"
 model = joblib.load(MODEL_PATH)
-MODEL_INFO_PATH = BASE_DIR / "models" / "model_info.pkl"
+MODEL_INFO_PATH = BASE_DIR / "models" / "deploy_weather_model_info.pkl"
 model_info = joblib.load(MODEL_INFO_PATH)
-LIVE_MODEL_PATH = BASE_DIR / "models" / "live_visibility_model.pkl"
+LIVE_MODEL_PATH = BASE_DIR / "models" / "deploy_live_visibility_model.pkl"
 live_model_bundle = joblib.load(LIVE_MODEL_PATH)
 
 PHOTON_URL = "https://photon.komoot.io/api/"
@@ -214,31 +213,6 @@ def suggestion_matches_query(query: str, label: str) -> bool:
     return expanded_words.issubset(label_words)
 
 def select_live_visibility_model(latitude: float, longitude: float):
-    closest_location = None
-    closest_distance = float("inf")
-    for name, coordinates in live_model_bundle["training_locations"].items():
-        latitude_delta = math.radians(coordinates[0] - latitude)
-        longitude_delta = math.radians(coordinates[1] - longitude)
-        latitude_radians = math.radians(latitude)
-        location_latitude = math.radians(coordinates[0])
-        distance_component = (
-            math.sin(latitude_delta / 2) ** 2
-            + math.cos(latitude_radians)
-            * math.cos(location_latitude)
-            * math.sin(longitude_delta / 2) ** 2
-        )
-        distance = 6371 * 2 * math.asin(
-            min(1, math.sqrt(distance_component))
-        )
-        if distance < closest_distance:
-            closest_location = name
-            closest_distance = distance
-
-    if closest_location is not None and closest_distance <= 500:
-        return (
-            live_model_bundle["regional_models"][closest_location],
-            "Regional Random Forest"
-        )
     return live_model_bundle["global_model"], "Global HistGradientBoosting"
 
 @app.get("/")

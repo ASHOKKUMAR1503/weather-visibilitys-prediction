@@ -3,7 +3,7 @@ import pandas as pd
 import requests
 from pathlib import Path
 from sklearn.compose import ColumnTransformer
-from sklearn.ensemble import HistGradientBoostingRegressor, RandomForestRegressor
+from sklearn.ensemble import HistGradientBoostingRegressor
 from sklearn.metrics import mean_absolute_error, mean_squared_error
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder
@@ -110,29 +110,6 @@ def build_model() -> Pipeline:
     ])
 
 
-def build_regional_model() -> Pipeline:
-    preprocessor = ColumnTransformer([
-        ("numeric", "passthrough", NUMERIC_FEATURES),
-        (
-            "weather_code",
-            OneHotEncoder(handle_unknown="ignore", sparse_output=False),
-            CATEGORICAL_FEATURES
-        )
-    ])
-    return Pipeline([
-        ("preprocessing", preprocessor),
-        (
-            "regression",
-            RandomForestRegressor(
-                n_estimators=100,
-                min_samples_leaf=3,
-                n_jobs=-1,
-                random_state=42
-            )
-        )
-    ])
-
-
 def main() -> None:
     data = build_training_data()
     train_mask = data["timestamp"] < pd.Timestamp("2025-10-01")
@@ -147,30 +124,7 @@ def main() -> None:
     mae = mean_absolute_error(testing[TARGET], predictions)
     rmse = mean_squared_error(testing[TARGET], predictions) ** 0.5
 
-    regional_models = {}
-    regional_mae = {}
-    for location in TRAINING_LOCATIONS:
-        location_training = training.loc[training["location"] == location]
-        location_testing = testing.loc[testing["location"] == location]
-        if location_training.empty or location_testing.empty:
-            raise ValueError(f"Not enough historical data to train for {location}.")
-        regional_model = build_regional_model()
-        regional_model.fit(
-            location_training[FEATURES],
-            location_training[TARGET]
-        )
-        regional_predictions = regional_model.predict(
-            location_testing[FEATURES]
-        )
-        regional_models[location] = regional_model
-        regional_mae[location] = float(
-            mean_absolute_error(
-                location_testing[TARGET],
-                regional_predictions
-            )
-        )
-
-    baseline = joblib.load(MODELS_DIR / "best_weather_model.pkl")
+    baseline = joblib.load(MODELS_DIR / "deploy_weather_model.pkl")
     snow_codes = {71, 73, 75, 77, 85, 86}
     rain_codes = {51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82}
     baseline_input = pd.DataFrame({
@@ -192,10 +146,8 @@ def main() -> None:
 
     MODELS_DIR.mkdir(exist_ok=True)
     joblib.dump({
-        "global_model": model,
-        "regional_models": regional_models,
-        "training_locations": TRAINING_LOCATIONS
-    }, MODELS_DIR / "live_visibility_model.pkl")
+        "global_model": model
+    }, MODELS_DIR / "deploy_live_visibility_model.pkl", compress=3)
     joblib.dump({
         "algorithm": "HistGradientBoostingRegressor",
         "training_locations": len(TRAINING_LOCATIONS),
@@ -203,15 +155,14 @@ def main() -> None:
         "validation_rows": len(testing),
         "validation_mae_km": float(mae),
         "validation_rmse_km": float(rmse),
-        "regional_validation_mae_km": regional_mae,
         "baseline_validation_mae_km": float(baseline_mae)
-    }, MODELS_DIR / "live_visibility_model_info.pkl")
+    }, MODELS_DIR / "deploy_live_visibility_model_info.pkl")
 
     print(f"Training rows: {len(training)}")
     print(f"Validation rows: {len(testing)}")
     print(f"New model validation MAE: {mae:.2f} km")
     print(f"Previous model validation MAE: {baseline_mae:.2f} km")
-    print("Saved models/live_visibility_model.pkl")
+    print("Saved models/deploy_live_visibility_model.pkl")
 
 
 if __name__ == "__main__":

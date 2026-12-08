@@ -10,19 +10,18 @@ from sklearn.compose import ColumnTransformer
 from sklearn.preprocessing import StandardScaler, OneHotEncoder
 from sklearn.pipeline import Pipeline
 
-from sklearn.linear_model import LinearRegression
 from sklearn.neighbors import KNeighborsRegressor
-from sklearn.ensemble import RandomForestRegressor
-from sklearn.tree import DecisionTreeRegressor
-from sklearn.svm import SVR
 
 from sklearn.metrics import mean_squared_error, r2_score
 
 # Project folder
 BASE_DIR = Path(__file__).resolve().parent
 
-# Load dataset
-df = pd.read_csv(BASE_DIR / "dataset" / "cleaned_weather.csv")
+# Load the cleaned dataset from the preprocessing output or project root.
+data_path = BASE_DIR / "dataset" / "cleaned_weather.csv"
+if not data_path.is_file():
+    data_path = BASE_DIR / "cleaned_weather.csv"
+df = pd.read_csv(data_path)
 
 # Input features
 features = [
@@ -48,25 +47,16 @@ preprocessor = ColumnTransformer([
      ["Precip Type"])
 ])
 
-# Models
+# KNN is close to the Random Forest validation score while keeping the
+# deployed artifact small enough for a lightweight web service.
 models = {
-    "Linear Regression": LinearRegression(),
-    "KNN Regression": KNeighborsRegressor(n_neighbors=5),
-    "Random Forest": RandomForestRegressor(
-        n_estimators=200,
-        random_state=42,
-        n_jobs=-1
-    ),
-    "Decision Tree": DecisionTreeRegressor(
-        max_depth=15,
-        random_state=42
-    ),
-    "SVR": SVR(kernel="rbf", C=10, epsilon=0.1)
+    "KNN Regression": KNeighborsRegressor(n_neighbors=5)
 }
 
 best_model = None
 best_name = None
 best_rmse = float("inf")
+best_r2 = float("-inf")
 
 # Train and find best model
 for name, algorithm in models.items():
@@ -90,6 +80,7 @@ for name, algorithm in models.items():
 
     if rmse < best_rmse:
         best_rmse = rmse
+        best_r2 = r2
         best_model = pipeline
         best_name = name
 
@@ -97,20 +88,21 @@ for name, algorithm in models.items():
 models_dir = BASE_DIR / "models"
 models_dir.mkdir(exist_ok=True)
 
-# Save best model
-model_path = models_dir / "best_weather_model.pkl"
+# Save compact deployment model without overwriting the original model.
+model_path = models_dir / "deploy_weather_model.pkl"
 
-joblib.dump(best_model, model_path)
+joblib.dump(best_model, model_path, compress=3)
 
 # Save model information
 model_info = {
     "algorithm": best_name,
-    "rmse": best_rmse
+    "rmse": best_rmse,
+    "r2_score": best_r2
 }
 
-joblib.dump(model_info, models_dir / "model_info.pkl")
+joblib.dump(model_info, models_dir / "deploy_weather_model_info.pkl")
 
-print("\n===== BEST MODEL SAVED =====")
+print("\n===== COMPACT DEPLOYMENT MODEL SAVED =====")
 print("Algorithm:", best_name)
 print("RMSE:", round(best_rmse, 4))
 print("Saved location:", model_path)
