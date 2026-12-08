@@ -14,6 +14,12 @@ const predictionPage = document.getElementById("predictionPage");
 const openDashboardBtn = document.getElementById("openDashboardBtn");
 const backToPredictionBtn = document.getElementById("backToPredictionBtn");
 const forecastStatus = document.getElementById("forecastStatus");
+const forecastTimeBasis = document.querySelector(
+    ".forecast-section .forecast-units"
+);
+const forecastCaption = document.querySelector(
+    ".forecast-section .forecast-chart-card .chart-caption"
+);
 const forecastDaysContainer = document.getElementById("forecastDays");
 const temperatureChart = document.getElementById("temperatureChart");
 const precipitationChart = document.getElementById("precipitationChart");
@@ -103,9 +109,9 @@ function showLiveDashboard(result) {
     liveTimezone = result.timezone;
     updateWeatherScene(result);
     document.getElementById("dashboardLocation").textContent =
-        `${result.city} · ${result.latitude}, ${result.longitude}`;
+        `${result.city} Â· ${result.latitude}, ${result.longitude}`;
     document.getElementById("dashboardTemperature").textContent =
-        `${result.temperature} °C`;
+        `${result.temperature} Â°C`;
     document.getElementById("dashboardCondition").textContent =
         result.weather_condition;
     document.getElementById("dashboardHumidity").textContent =
@@ -158,7 +164,7 @@ function showPrediction(result, description, liveConditions) {
                 ? "None"
                 : liveConditions.precipitationType;
         livePrecipitation.textContent =
-            `${precipitationType} · ${liveConditions.precipitationMm} mm`;
+            `${precipitationType} Â· ${liveConditions.precipitationMm} mm`;
     }
 }
 
@@ -230,16 +236,20 @@ function renderSevenDayForecast(forecast) {
         temperatures.className = "forecast-temperature";
         temperatures.append("Day ");
         const dayHigh = document.createElement("strong");
-        dayHigh.textContent = `${day.day_high_c}°`;
+        dayHigh.textContent = `${day.day_high_c}Â°`;
         temperatures.append(dayHigh, document.createElement("br"), "Night ");
         const nightLow = document.createElement("strong");
-        nightLow.textContent = `${day.night_low_c}°`;
+        nightLow.textContent = `${day.night_low_c}Â°`;
         temperatures.append(nightLow);
 
         const rain = document.createElement("p");
         rain.className = "forecast-day-detail";
-        rain.textContent =
-            `Rain ${day.precipitation_mm} mm · ${day.precipitation_probability_percent}% chance`;
+        const rainChance = Number.isFinite(
+            day.precipitation_probability_percent
+        )
+            ? ` Â· ${day.precipitation_probability_percent}% chance`
+            : " Â· chance unavailable";
+        rain.textContent = `Rain ${day.precipitation_mm} mm${rainChance}`;
 
         const wind = document.createElement("p");
         wind.className = "forecast-day-detail";
@@ -247,8 +257,9 @@ function renderSevenDayForecast(forecast) {
 
         const sun = document.createElement("p");
         sun.className = "forecast-day-detail";
-        sun.textContent =
-            `Sunrise ${day.sunrise.slice(-5)} · Sunset ${day.sunset.slice(-5)}`;
+        sun.textContent = day.sunrise && day.sunset
+            ? `Sunrise ${day.sunrise.slice(-5)} Â· Sunset ${day.sunset.slice(-5)}`
+            : "Sunrise/sunset unavailable";
 
         card.append(heading, condition, temperatures, rain, wind, sun);
         forecastDaysContainer.appendChild(card);
@@ -258,13 +269,13 @@ function renderSevenDayForecast(forecast) {
         {
             key: "day_high_c",
             label: "Day high",
-            unit: "°C",
+            unit: "Â°C",
             className: "chart-bar-day"
         },
         {
             key: "night_low_c",
             label: "Night low",
-            unit: "°C",
+            unit: "Â°C",
             className: "chart-bar-night"
         }
     ]);
@@ -284,8 +295,19 @@ function renderSevenDayForecast(forecast) {
             className: "chart-bar-wind"
         }
     ]);
+    const usesUtc = forecast.timezone === "UTC";
+    forecastTimeBasis.textContent = usesUtc
+        ? "Dates and times in UTC"
+        : "Local dates and times";
+    const timeLabel = usesUtc
+        ? "UTC"
+        : `${forecast.timezone} local time`;
+    const sourceLabel = forecast.source ? ` Â· ${forecast.source}` : "";
     forecastStatus.textContent =
-        `Next ${days.length} days · ${forecast.timezone} local time`;
+        `Next ${days.length} days Â· ${timeLabel}${sourceLabel}`;
+    forecastCaption.textContent = forecast.source === "MET Norway"
+        ? "Rain probability is unavailable from the backup provider."
+        : "Rain chance is shown on each day.";
 }
 
 async function loadSevenDayForecast(currentWeather) {
@@ -304,8 +326,9 @@ async function loadSevenDayForecast(currentWeather) {
         const forecast = await getApiResponse(`/forecast?${params}`);
         renderSevenDayForecast(forecast);
     } catch (err) {
+        console.error("Seven-day forecast failed:", err);
         forecastStatus.textContent =
-            `Seven-day forecast unavailable: ${err.message}`;
+            "Forecast temporarily unavailable. Please try again later.";
     }
 }
 
@@ -340,7 +363,7 @@ function formatHourlyTime(value) {
 
 function formatWeatherValue(value, digits = 1) {
     return value === null || value === undefined || !Number.isFinite(Number(value))
-        ? "—"
+        ? "â€”"
         : Number(value).toFixed(digits);
 }
 
@@ -450,7 +473,7 @@ function renderHistoryLineChart(container, hours, series) {
             });
             const title = createSvgElement("title", {});
             title.textContent =
-                `${formatHourlyTime(hour.time)} · ${item.label}: ${value} ${item.unit}`;
+                `${formatHourlyTime(hour.time)} Â· ${item.label}: ${value} ${item.unit}`;
             point.appendChild(title);
             point.addEventListener("click", () => selectHistoryHour(index));
             point.addEventListener("keydown", event => {
@@ -484,19 +507,19 @@ function selectHistoryHour(index) {
         `Conditions at ${formatHourlyTime(hour.time)}`;
     document.getElementById("historyHourCondition").textContent = hour.condition;
     document.getElementById("historyHourTemperature").textContent =
-        `${formatWeatherValue(hour.temperature_c)} °C / ${formatWeatherValue(hour.feels_like_c)} °C`;
+        `${formatWeatherValue(hour.temperature_c)} Â°C / ${formatWeatherValue(hour.feels_like_c)} Â°C`;
     document.getElementById("historyHourHumidity").textContent =
         `${formatWeatherValue(hour.humidity_percent, 0)}%`;
     document.getElementById("historyHourRain").textContent =
         `${formatWeatherValue(hour.precipitation_mm)} mm`;
     document.getElementById("historyHourWind").textContent =
-        `${formatWeatherValue(hour.wind_speed_kmh)} km/h · ${formatWeatherValue(hour.wind_direction_degrees, 0)}°`;
+        `${formatWeatherValue(hour.wind_speed_kmh)} km/h Â· ${formatWeatherValue(hour.wind_direction_degrees, 0)}Â°`;
     document.getElementById("historyHourCloud").textContent =
-        `${formatWeatherValue(hour.cloud_cover_percent, 0)}% · ${formatWeatherValue(hour.visibility_km)} km`;
+        `${formatWeatherValue(hour.cloud_cover_percent, 0)}% Â· ${formatWeatherValue(hour.visibility_km)} km`;
     document.getElementById("historyHourPressure").textContent =
         `${formatWeatherValue(hour.pressure_hpa)} hPa`;
     document.getElementById("historyHourSolar").textContent =
-        `${formatWeatherValue(hour.solar_radiation_wm2, 0)} W/m²`;
+        `${formatWeatherValue(hour.solar_radiation_wm2, 0)} W/mÂ²`;
     historyHoursTable.querySelectorAll("tr").forEach(row => {
         row.classList.toggle("is-selected", Number(row.dataset.hour) === index);
     });
@@ -515,14 +538,14 @@ function selectHistoryHour(index) {
 
 function renderHistoryHeatmap(hours) {
     const metrics = [
-        { key: "temperature_c", label: "Temperature", unit: "°C" },
-        { key: "feels_like_c", label: "Feels like", unit: "°C" },
+        { key: "temperature_c", label: "Temperature", unit: "Â°C" },
+        { key: "feels_like_c", label: "Feels like", unit: "Â°C" },
         { key: "humidity_percent", label: "Humidity", unit: "%" },
         { key: "precipitation_mm", label: "Precipitation", unit: "mm" },
         { key: "wind_speed_kmh", label: "Wind speed", unit: "km/h" },
         { key: "cloud_cover_percent", label: "Cloud cover", unit: "%" },
         { key: "pressure_hpa", label: "Pressure", unit: "hPa" },
-        { key: "solar_radiation_wm2", label: "Solar radiation", unit: "W/m²" }
+        { key: "solar_radiation_wm2", label: "Solar radiation", unit: "W/mÂ²" }
     ];
     historyHeatmap.replaceChildren();
     historyHeatmap.style.gridTemplateColumns =
@@ -531,7 +554,7 @@ function renderHistoryHeatmap(hours) {
 
     const metricHeader = document.createElement("span");
     metricHeader.className = "history-heatmap-label history-heatmap-heading";
-    metricHeader.textContent = "Metric · hour";
+    metricHeader.textContent = "Metric Â· hour";
     historyHeatmap.appendChild(metricHeader);
     for (const hour of hours) {
         const label = document.createElement("span");
@@ -607,9 +630,9 @@ function renderWeatherHistory(history) {
     document.getElementById("historyDayMean").textContent =
         day.temperature_mean_c === null
             ? "Unavailable"
-            : `${day.temperature_mean_c} °C`;
+            : `${day.temperature_mean_c} Â°C`;
     document.getElementById("historyDayRange").textContent =
-        `${formatWeatherValue(day.temperature_max_c)} / ${formatWeatherValue(day.temperature_min_c)} °C`;
+        `${formatWeatherValue(day.temperature_max_c)} / ${formatWeatherValue(day.temperature_min_c)} Â°C`;
     document.getElementById("historyDayRain").textContent =
         day.precipitation_mm === null
             ? "Unavailable"
@@ -617,7 +640,7 @@ function renderWeatherHistory(history) {
     document.getElementById("historyDayWind").textContent =
         `${formatWeatherValue(day.wind_speed_max_kmh)} km/h`;
     document.getElementById("historyDaySun").textContent =
-        `${day.sunrise ? day.sunrise.slice(-5) : "—"} / ${day.sunset ? day.sunset.slice(-5) : "—"}`;
+        `${day.sunrise ? day.sunrise.slice(-5) : "â€”"} / ${day.sunset ? day.sunset.slice(-5) : "â€”"}`;
 
     hours.forEach((hour, index) => {
         const row = document.createElement("tr");
@@ -630,7 +653,7 @@ function renderWeatherHistory(history) {
         const values = [
             formatHourlyTime(hour.time),
             hour.condition,
-            `${formatWeatherValue(hour.temperature_c)} °C`,
+            `${formatWeatherValue(hour.temperature_c)} Â°C`,
             `${formatWeatherValue(hour.humidity_percent, 0)}%`,
             `${formatWeatherValue(hour.precipitation_mm)} mm`,
             `${formatWeatherValue(hour.wind_speed_kmh)} km/h`,
@@ -655,13 +678,13 @@ function renderWeatherHistory(history) {
         {
             key: "temperature_c",
             label: "Temperature",
-            unit: "°C",
+            unit: "Â°C",
             color: "#e6a73c"
         },
         {
             key: "feels_like_c",
             label: "Feels like",
-            unit: "°C",
+            unit: "Â°C",
             color: "#718eae"
         }
     ]);
@@ -709,7 +732,7 @@ function renderWeatherHistory(history) {
         {
             key: "solar_radiation_wm2",
             label: "Solar radiation",
-            unit: "W/m²",
+            unit: "W/mÂ²",
             color: "#dfa64c"
         }
     ]);
@@ -717,7 +740,7 @@ function renderWeatherHistory(history) {
     historyHeatmapPanel.hidden = false;
     historyHourDetails.hidden = true;
     historyStatus.textContent =
-        `${hours.length} hourly records · ${day.date} · ${history.timezone}`;
+        `${hours.length} hourly records Â· ${day.date} Â· ${history.timezone}`;
     selectHistoryHour(0);
 }
 
@@ -907,7 +930,7 @@ form.addEventListener("submit", async function(event) {
         message.textContent = "The forecast could not be loaded.";
     } finally {
         button.disabled = false;
-        button.textContent = "Get visibility forecast →";
+        button.textContent = "Get visibility forecast â†’";
     }
 });
 
