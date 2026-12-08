@@ -1,4 +1,3 @@
-
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -385,6 +384,70 @@ def city_suggestions(query: str = Query(..., min_length=1, max_length=100)):
     ))
     return {"suggestions": suggestions[:50]}
 
+def _wttr_weather_code(description: str) -> int:
+    condition = description.casefold()
+    if "thunder" in condition:
+        return 95
+    if any(term in condition for term in ("snow", "sleet", "ice pellet")):
+        return 71
+    if any(term in condition for term in ("fog", "mist", "haze", "smok")):
+        return 45
+    if "drizzle" in condition:
+        return 51
+    if "shower" in condition:
+        return 80
+    if "rain" in condition:
+        return 61
+    if "overcast" in condition:
+        return 3
+    if "cloud" in condition:
+        return 2
+    if "sun" in condition or "clear" in condition:
+        return 0
+    return 3
+
+
+def _fetch_wttr_weather(latitude: float, longitude: float) -> dict:
+    response = requests.get(
+        f"https://wttr.in/{latitude},{longitude}",
+        params={"format": "j1"},
+        headers={"User-Agent": "WeatherVisibilityPrediction/1.0"},
+        timeout=10
+    )
+    response.raise_for_status()
+    payload = response.json()
+    try:
+        current = payload["current_condition"][0]
+        local_date = payload["weather"][0]["date"]
+        observation_time = current["observation_time"]
+        description = current["weatherDesc"][0]["value"].strip()
+        local_time = datetime.strptime(
+            f"{local_date} {observation_time}",
+            "%Y-%m-%d %I:%M %p"
+        ).isoformat()
+        normalized_current = {
+            "temperature_2m": float(current["temp_C"]),
+            "relative_humidity_2m": float(current["humidity"]),
+            "precipitation": float(current["precipMM"]),
+            "weather_code": _wttr_weather_code(description),
+            "wind_speed_10m": float(current["windspeedKmph"]),
+            "visibility": float(current["visibility"]) * 1000,
+            "cloud_cover": float(current["cloudcover"]),
+            "pressure_msl": float(current["pressure"]),
+            "time": local_time
+        }
+    except (IndexError, KeyError, TypeError, ValueError) as exc:
+        raise ValueError(
+            "Fallback weather service returned incomplete conditions."
+        ) from exc
+
+    return {
+        "current": normalized_current,
+        "timezone": None,
+        "condition_description": description
+    }
+
+
 @app.get("/live-weather")
 def live_weather(
     city: str = Query(default="Salem", min_length=1, max_length=100),
@@ -491,11 +554,21 @@ def live_weather(
         )
         weather_response.raise_for_status()
         weather = weather_response.json()
-    except requests.RequestException as exc:
-        raise HTTPException(
-            status_code=502,
-            detail=f"Live weather service is unavailable: {exc}"
-        ) from exc
+    except requests.RequestException as open_meteo_error:
+        try:
+            weather = _fetch_wttr_weather(
+                float(location["latitude"]),
+                float(location["longitude"])
+            )
+        except (requests.RequestException, ValueError) as fallback_error:
+            raise HTTPException(
+                status_code=502,
+                detail=(
+                    "Live weather services are unavailable. "
+                    f"Open-Meteo: {open_meteo_error}; "
+                    f"wttr.in: {fallback_error}"
+                )
+            ) from fallback_error
 
     current = weather.get("current") or {}
     required_fields = (
@@ -561,10 +634,8 @@ def live_weather(
         "precipitation_mm": round(precipitation, 2),
         "cloud_cover_percent": float(current["cloud_cover"]),
         "pressure_hpa": float(current["pressure_msl"]),
-        "weather_condition": WEATHER_CONDITIONS.get(
-            weather_code,
-            "Current conditions"
-        ),
+        "weather_condition": weather.get("condition_description")
+        or WEATHER_CONDITIONS.get(weather_code, "Current conditions"),
         "weather_code": weather_code,
         "api_visibility_km": round(float(current["visibility"]) / 1000, 2),
         "predicted_visibility_km": round(float(prediction), 2),
@@ -911,4 +982,3 @@ def weather_history(
         "day": day_summary,
         "hours": hourly_records
     }
-
