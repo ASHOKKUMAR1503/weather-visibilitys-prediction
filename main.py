@@ -8,6 +8,7 @@ import joblib
 import pandas as pd
 from pathlib import Path
 import re
+import math
 import requests
 import threading
 import time
@@ -482,6 +483,67 @@ def _metno_weather_code(symbol_code: str) -> int:
     return 3
 
 
+def _calculate_sun_times(value: date, latitude: float, longitude: float) -> tuple:
+    day_of_year = value.timetuple().tm_yday
+    lng_hour = longitude / 15.0
+
+    def calculate(is_sunrise: bool) -> str:
+        approximate = day_of_year + (
+            (6 - lng_hour) / 24 if is_sunrise else (18 - lng_hour) / 24
+        )
+        mean_anomaly = 0.9856 * approximate - 3.289
+        true_longitude = (
+            mean_anomaly
+            + 1.916 * math.sin(math.radians(mean_anomaly))
+            + 0.020 * math.sin(math.radians(2 * mean_anomaly))
+            + 282.634
+        ) % 360
+        right_ascension = (
+            math.degrees(
+                math.atan(0.91764 * math.tan(math.radians(true_longitude)))
+            )
+        ) % 360
+        right_ascension += (
+            90 * (math.floor(true_longitude / 90) - math.floor(right_ascension / 90))
+        )
+        right_ascension /= 15
+        declination = math.asin(
+            0.39782 * math.sin(math.radians(true_longitude))
+        )
+        zenith_cosine = math.cos(math.radians(90.833))
+        local_hour_angle = math.acos(
+            (
+                zenith_cosine
+                - math.sin(declination) * math.sin(math.radians(latitude))
+            )
+            / (
+                math.cos(declination) * math.cos(math.radians(latitude))
+            )
+        )
+        hour_angle = (
+            360 - math.degrees(local_hour_angle)
+        ) / 15 if is_sunrise else math.degrees(local_hour_angle) / 15
+        local_mean_time = (
+            hour_angle
+            + right_ascension
+            - 0.06571 * approximate
+            - 6.622
+        )
+        utc_hours = (local_mean_time - lng_hour) % 24
+        offset_minutes = (
+            330
+            if 5 <= latitude <= 38 and 68 <= longitude <= 97
+            else round(longitude / 15 * 60)
+        )
+        local_minutes = round(
+            (utc_hours * 60 + offset_minutes) % (24 * 60)
+        )
+        hour, minute = divmod(local_minutes, 60)
+        return f"{value.isoformat()}T{hour:02d}:{minute:02d}"
+
+    return calculate(True), calculate(False)
+
+
 def _fetch_metno_forecast(latitude: float, longitude: float) -> dict:
     response = requests.get(
         "https://api.met.no/weatherapi/locationforecast/2.0/compact",
@@ -589,6 +651,11 @@ def _fetch_metno_forecast(latitude: float, longitude: float) -> dict:
         ) if values["conditions"] else 3
         daytime_temperatures = values["daytime_temperatures"]
         nighttime_temperatures = values["nighttime_temperatures"]
+        sunrise, sunset = _calculate_sun_times(
+            date.fromisoformat(forecast_date),
+            latitude,
+            longitude
+        )
         forecast_days.append({
             "date": forecast_date,
             "condition": WEATHER_CONDITIONS.get(
@@ -606,12 +673,14 @@ def _fetch_metno_forecast(latitude: float, longitude: float) -> dict:
             "precipitation_probability_percent": None,
             "precipitation_mm": round(values["precipitation"], 1),
             "wind_speed_max_kmh": round(max(values["wind_speeds"]), 1),
-            "sunrise": None,
-            "sunset": None
+            "sunrise": sunrise,
+            "sunset": sunset
         })
 
     return {
-        "timezone": "UTC",
+        "timezone": "Asia/Kolkata" if (
+            5 <= latitude <= 38 and 68 <= longitude <= 97
+        ) else "UTC",
         "source": "MET Norway",
         "days": forecast_days
     }
