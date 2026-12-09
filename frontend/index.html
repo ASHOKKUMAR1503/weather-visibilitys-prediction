@@ -7,11 +7,19 @@
     <meta name="theme-color" content="#eef7ff">
     <meta name="description" content="Predict weather visibility from current weather conditions using machine learning.">
     <title>WeatherVision | Visibility Forecast</title>
-    <link rel="stylesheet" href="/assets/style.css?v=18">
+    <link rel="stylesheet" href="/assets/style.css?v=27">
 </head>
 <body>
 
     <div class="container">
+
+        <nav class="app-bar" aria-label="Application header">
+            <a class="brand" href="/" aria-label="WeatherVision home">
+                <span class="brand-mark" aria-hidden="true">☼</span>
+                <span>Weather<span>Vision</span></span>
+            </a>
+            <span class="system-status"><i></i> System ready</span>
+        </nav>
 
         <header id="appHeader">
             <p class="tag"><span class="tag-icon" aria-hidden="true">✦</span> LIVE WEATHER · VISIBILITY FORECAST</p>
@@ -62,7 +70,6 @@
                 <div>
                     <p class="dashboard-eyebrow">LIVE WEATHER DASHBOARD</p>
                     <h2 id="liveDashboardTitle">Current conditions <span class="live-badge">LIVE</span></h2>
-                    <p class="dashboard-location" id="dashboardLocation">Loading location...</p>
                 </div>
                 <div class="dashboard-time">
                     <span>LOCAL TIME</span>
@@ -118,6 +125,22 @@
                     Open the dashboard to load the forecast.
                 </p>
                 <div id="forecastDays" class="forecast-days"></div>
+
+                <section id="selectedForecastDetails" class="selected-forecast-details" hidden>
+                    <div>
+                        <p class="selected-forecast-label">SELECTED DAY</p>
+                        <h4 id="selectedForecastDate">--</h4>
+                        <p id="selectedForecastCondition">--</p>
+                    </div>
+                    <div class="selected-forecast-grid">
+                        <p>Day high <strong id="selectedForecastDayHigh">-- °C</strong></p>
+                        <p>Night low <strong id="selectedForecastNightLow">-- °C</strong></p>
+                        <p>Precipitation <strong id="selectedForecastRain">-- mm</strong></p>
+                        <p>Wind <strong id="selectedForecastWind">-- km/h</strong></p>
+                        <p>Sunrise <strong id="selectedForecastSunrise">--</strong></p>
+                        <p>Sunset <strong id="selectedForecastSunset">--</strong></p>
+                    </div>
+                </section>
 
                 <div class="forecast-chart-grid">
                     <figure class="forecast-chart-card">
@@ -294,6 +317,17 @@
                         </div>
                         <div class="city-suggestions" id="citySuggestions" hidden></div>
                     </div>
+                    <div class="city-shortcuts" aria-label="Your cities">
+                        <span>YOUR CITIES</span>
+                        <button type="button" data-city="Salem, Tamil Nadu, India"
+                                data-latitude="11.6551982" data-longitude="78.1581771">Salem</button>
+                        <button type="button" data-city="Chennai, Tamil Nadu, India"
+                                data-latitude="13.0878" data-longitude="80.2785">Chennai</button>
+                        <button type="button" data-city="Bengaluru, Karnataka, India"
+                                data-latitude="12.9716" data-longitude="77.5946">Bengaluru</button>
+                        <button type="button" data-city="Mumbai, Maharashtra, India"
+                                data-latitude="19.0760" data-longitude="72.8777">Mumbai</button>
+                    </div>
                     <p class="live-help" id="liveWeatherStatus">
                         Search cities and areas worldwide. Add a state or country to narrow common names.
                     </p>
@@ -376,11 +410,11 @@
             <span class="footer-mark" aria-hidden="true">☼</span>
             <span>WeatherVision</span>
             <span class="footer-divider">·</span>
-            Powered by ashok data analysts 
+            Powered by Ashok Data Analysts
         </footer>
 
     </div>
 
-    <script src="/assets/script.js?v=14"></script>
+    <script src="/assets/script.js?v=23"></script>
 </body>
 </html>

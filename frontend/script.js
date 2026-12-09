@@ -49,6 +49,8 @@ let selectedLocation = null;
 let lastLiveRequest = null;
 let lastLiveFetchAt = 0;
 let liveTimezone = null;
+let liveClockBase = null;
+let liveClockStartedAt = 0;
 let currentWeatherForHistory = null;
 let selectedHistoryHour = null;
 let loadedHistoryHours = [];
@@ -58,22 +60,41 @@ const LIVE_REFRESH_INTERVAL = 10 * 60 * 1000;
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 function updateDashboardClock() {
-    if (!liveTimezone) {
+    const clockElement = document.getElementById("dashboardLocalTime");
+    if (!clockElement) {
         return;
     }
 
-    try {
-        document.getElementById("dashboardLocalTime").textContent =
-            new Intl.DateTimeFormat(undefined, {
-                timeZone: liveTimezone,
-                hour: "2-digit",
-                minute: "2-digit",
-                second: "2-digit"
-            }).format(new Date());
-    } catch (err) {
-        document.getElementById("dashboardLocalTime").textContent =
-            "Time unavailable";
+    if (liveTimezone) {
+        try {
+            clockElement.textContent =
+                new Intl.DateTimeFormat("en-GB", {
+                    timeZone: liveTimezone,
+                    hour: "2-digit",
+                    minute: "2-digit",
+                    second: "2-digit",
+                    hourCycle: "h23"
+                }).format(new Date());
+            return;
+        } catch (err) {
+            liveTimezone = null;
+        }
     }
+
+    if (!liveClockBase) {
+        clockElement.textContent = "--:--:--";
+        return;
+    }
+
+    const elapsedSeconds = Math.max(
+        0,
+        Math.floor((Date.now() - liveClockStartedAt) / 1000)
+    );
+    const clock = new Date(liveClockBase + elapsedSeconds * 1000);
+    clockElement.textContent =
+        `${String(clock.getUTCHours()).padStart(2, "0")}:` +
+        `${String(clock.getUTCMinutes()).padStart(2, "0")}:` +
+        `${String(clock.getUTCSeconds()).padStart(2, "0")}`;
 }
 
 function updateWeatherScene(result) {
@@ -96,7 +117,8 @@ function updateWeatherScene(result) {
         weather = "partly-cloudy";
     }
 
-    const localHour = Number(result.local_time.split("T")[1]?.slice(0, 2));
+    const localTimePart = String(result.local_time || "").split(/[T ]/, 2)[1] || "";
+    const localHour = Number(localTimePart.slice(0, 2));
     const scene = document.getElementById("weatherScene");
     scene.dataset.weather = weather;
     scene.dataset.time =
@@ -107,11 +129,24 @@ function updateWeatherScene(result) {
 
 function showLiveDashboard(result) {
     liveTimezone = result.timezone;
+    const localTimeMatch =
+        /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{1,2}):(\d{2})(?::(\d{2}))?)/.exec(
+            String(result.local_time || "")
+        );
+    liveClockBase = localTimeMatch
+        ? Date.UTC(
+            Number(localTimeMatch[1]),
+            Number(localTimeMatch[2]) - 1,
+            Number(localTimeMatch[3]),
+            Number(localTimeMatch[4] || 0),
+            Number(localTimeMatch[5] || 0),
+            Number(localTimeMatch[6] || 0)
+        )
+        : null;
+    liveClockStartedAt = Date.now();
     updateWeatherScene(result);
-    document.getElementById("dashboardLocation").textContent =
-        `${result.city} Â· ${result.latitude}, ${result.longitude}`;
     document.getElementById("dashboardTemperature").textContent =
-        `${result.temperature} Â°C`;
+        `${result.temperature} °C`;
     document.getElementById("dashboardCondition").textContent =
         result.weather_condition;
     document.getElementById("dashboardHumidity").textContent =
@@ -128,6 +163,13 @@ function showLiveDashboard(result) {
         `${result.pressure_hpa} hPa`;
     document.getElementById("dashboardUpdated").textContent =
         `Weather data: ${result.local_time.replace("T", " ")}`;
+    if (liveClockBase) {
+        const fallbackClock = new Date(liveClockBase);
+        document.getElementById("dashboardLocalTime").textContent =
+            `${String(fallbackClock.getUTCHours()).padStart(2, "0")}:` +
+            `${String(fallbackClock.getUTCMinutes()).padStart(2, "0")}:` +
+            `${String(fallbackClock.getUTCSeconds()).padStart(2, "0")}`;
+    }
     updateDashboardClock();
 }
 
@@ -164,7 +206,7 @@ function showPrediction(result, description, liveConditions) {
                 ? "None"
                 : liveConditions.precipitationType;
         livePrecipitation.textContent =
-            `${precipitationType} Â· ${liveConditions.precipitationMm} mm`;
+            `${precipitationType} · ${liveConditions.precipitationMm} mm`;
     }
 }
 
@@ -175,6 +217,44 @@ function formatForecastDate(dateValue) {
         day: "numeric",
         timeZone: "UTC"
     }).format(new Date(`${dateValue}T12:00:00Z`));
+}
+
+function formatSunTime(value) {
+    if (!value) {
+        return "Unavailable";
+    }
+
+    const timeMatch = /(?:T| )(\d{1,2}):(\d{2})/.exec(String(value));
+    if (!timeMatch) {
+        return value;
+    }
+
+    const hour = Number(timeMatch[1]);
+    const minute = timeMatch[2];
+    const suffix = hour >= 12 ? "PM" : "AM";
+    const hour12 = hour % 12 || 12;
+    return `${hour12}:${minute} ${suffix}`;
+}
+
+function showSelectedForecastDay(day) {
+    const details = document.getElementById("selectedForecastDetails");
+    document.getElementById("selectedForecastDate").textContent =
+        formatForecastDate(day.date);
+    document.getElementById("selectedForecastCondition").textContent =
+        day.condition;
+    document.getElementById("selectedForecastDayHigh").textContent =
+        `${day.day_high_c} °C`;
+    document.getElementById("selectedForecastNightLow").textContent =
+        `${day.night_low_c} °C`;
+    document.getElementById("selectedForecastRain").textContent =
+        `${day.precipitation_mm} mm`;
+    document.getElementById("selectedForecastWind").textContent =
+        `${day.wind_speed_max_kmh} km/h`;
+    document.getElementById("selectedForecastSunrise").textContent =
+        formatSunTime(day.sunrise);
+    document.getElementById("selectedForecastSunset").textContent =
+        formatSunTime(day.sunset);
+    details.hidden = false;
 }
 
 function renderWeatherChart(container, days, series) {
@@ -224,6 +304,9 @@ function renderSevenDayForecast(forecast) {
     for (const day of days) {
         const card = document.createElement("article");
         card.className = "forecast-day";
+        card.tabIndex = 0;
+        card.setAttribute("role", "button");
+        card.setAttribute("aria-label", `View forecast for ${formatForecastDate(day.date)}`);
 
         const heading = document.createElement("h4");
         heading.textContent = formatForecastDate(day.date);
@@ -236,10 +319,10 @@ function renderSevenDayForecast(forecast) {
         temperatures.className = "forecast-temperature";
         temperatures.append("Day ");
         const dayHigh = document.createElement("strong");
-        dayHigh.textContent = `${day.day_high_c}Â°`;
+        dayHigh.textContent = `${day.day_high_c}°`;
         temperatures.append(dayHigh, document.createElement("br"), "Night ");
         const nightLow = document.createElement("strong");
-        nightLow.textContent = `${day.night_low_c}Â°`;
+        nightLow.textContent = `${day.night_low_c}°`;
         temperatures.append(nightLow);
 
         const rain = document.createElement("p");
@@ -247,8 +330,8 @@ function renderSevenDayForecast(forecast) {
         const rainChance = Number.isFinite(
             day.precipitation_probability_percent
         )
-            ? ` Â· ${day.precipitation_probability_percent}% chance`
-            : " Â· chance unavailable";
+            ? ` · ${day.precipitation_probability_percent}% chance`
+            : " · chance unavailable";
         rain.textContent = `Rain ${day.precipitation_mm} mm${rainChance}`;
 
         const wind = document.createElement("p");
@@ -258,24 +341,56 @@ function renderSevenDayForecast(forecast) {
         const sun = document.createElement("p");
         sun.className = "forecast-day-detail";
         sun.textContent = day.sunrise && day.sunset
-            ? `Sunrise ${day.sunrise.slice(-5)} Â· Sunset ${day.sunset.slice(-5)}`
+            ? `Sunrise ${formatSunTime(day.sunrise)} · Sunset ${formatSunTime(day.sunset)}`
             : "Sunrise/sunset unavailable";
 
-        card.append(heading, condition, temperatures, rain, wind, sun);
+        const viewButton = document.createElement("button");
+        viewButton.type = "button";
+        viewButton.className = "forecast-day-button";
+        viewButton.textContent = "View day";
+
+        const selectDay = function() {
+            forecastDaysContainer.querySelectorAll(".forecast-day").forEach(function(item) {
+                item.classList.remove("is-selected");
+                item.setAttribute("aria-pressed", "false");
+            });
+            card.classList.add("is-selected");
+            card.setAttribute("aria-pressed", "true");
+            showSelectedForecastDay(day);
+        };
+
+        card.addEventListener("click", selectDay);
+        card.addEventListener("keydown", function(event) {
+            if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                selectDay();
+            }
+        });
+
+        card.append(heading, condition, temperatures, rain, wind, sun, viewButton);
         forecastDaysContainer.appendChild(card);
+    }
+
+    if (days.length) {
+        const firstCard = forecastDaysContainer.querySelector(".forecast-day");
+        if (firstCard) {
+            firstCard.classList.add("is-selected");
+            firstCard.setAttribute("aria-pressed", "true");
+        }
+        showSelectedForecastDay(days[0]);
     }
 
     renderWeatherChart(temperatureChart, days, [
         {
             key: "day_high_c",
             label: "Day high",
-            unit: "Â°C",
+            unit: "°C",
             className: "chart-bar-day"
         },
         {
             key: "night_low_c",
             label: "Night low",
-            unit: "Â°C",
+            unit: "°C",
             className: "chart-bar-night"
         }
     ]);
@@ -302,9 +417,9 @@ function renderSevenDayForecast(forecast) {
     const timeLabel = usesUtc
         ? "UTC"
         : `${forecast.timezone} local time`;
-    const sourceLabel = forecast.source ? ` Â· ${forecast.source}` : "";
+    const sourceLabel = forecast.source ? ` · ${forecast.source}` : "";
     forecastStatus.textContent =
-        `Next ${days.length} days Â· ${timeLabel}${sourceLabel}`;
+        `Next ${days.length} days · ${timeLabel}${sourceLabel}`;
     forecastCaption.textContent = forecast.source === "MET Norway"
         ? "Rain probability is unavailable from the backup provider."
         : "Rain chance is shown on each day.";
@@ -363,7 +478,7 @@ function formatHourlyTime(value) {
 
 function formatWeatherValue(value, digits = 1) {
     return value === null || value === undefined || !Number.isFinite(Number(value))
-        ? "â€”"
+        ? "—"
         : Number(value).toFixed(digits);
 }
 
@@ -473,7 +588,7 @@ function renderHistoryLineChart(container, hours, series) {
             });
             const title = createSvgElement("title", {});
             title.textContent =
-                `${formatHourlyTime(hour.time)} Â· ${item.label}: ${value} ${item.unit}`;
+                `${formatHourlyTime(hour.time)} · ${item.label}: ${value} ${item.unit}`;
             point.appendChild(title);
             point.addEventListener("click", () => selectHistoryHour(index));
             point.addEventListener("keydown", event => {
@@ -507,19 +622,19 @@ function selectHistoryHour(index) {
         `Conditions at ${formatHourlyTime(hour.time)}`;
     document.getElementById("historyHourCondition").textContent = hour.condition;
     document.getElementById("historyHourTemperature").textContent =
-        `${formatWeatherValue(hour.temperature_c)} Â°C / ${formatWeatherValue(hour.feels_like_c)} Â°C`;
+        `${formatWeatherValue(hour.temperature_c)} °C / ${formatWeatherValue(hour.feels_like_c)} °C`;
     document.getElementById("historyHourHumidity").textContent =
         `${formatWeatherValue(hour.humidity_percent, 0)}%`;
     document.getElementById("historyHourRain").textContent =
         `${formatWeatherValue(hour.precipitation_mm)} mm`;
     document.getElementById("historyHourWind").textContent =
-        `${formatWeatherValue(hour.wind_speed_kmh)} km/h Â· ${formatWeatherValue(hour.wind_direction_degrees, 0)}Â°`;
+        `${formatWeatherValue(hour.wind_speed_kmh)} km/h · ${formatWeatherValue(hour.wind_direction_degrees, 0)}°`;
     document.getElementById("historyHourCloud").textContent =
-        `${formatWeatherValue(hour.cloud_cover_percent, 0)}% Â· ${formatWeatherValue(hour.visibility_km)} km`;
+        `${formatWeatherValue(hour.cloud_cover_percent, 0)}% · ${formatWeatherValue(hour.visibility_km)} km`;
     document.getElementById("historyHourPressure").textContent =
         `${formatWeatherValue(hour.pressure_hpa)} hPa`;
     document.getElementById("historyHourSolar").textContent =
-        `${formatWeatherValue(hour.solar_radiation_wm2, 0)} W/mÂ²`;
+        `${formatWeatherValue(hour.solar_radiation_wm2, 0)} W/m²`;
     historyHoursTable.querySelectorAll("tr").forEach(row => {
         row.classList.toggle("is-selected", Number(row.dataset.hour) === index);
     });
@@ -538,14 +653,14 @@ function selectHistoryHour(index) {
 
 function renderHistoryHeatmap(hours) {
     const metrics = [
-        { key: "temperature_c", label: "Temperature", unit: "Â°C" },
-        { key: "feels_like_c", label: "Feels like", unit: "Â°C" },
+        { key: "temperature_c", label: "Temperature", unit: "°C" },
+        { key: "feels_like_c", label: "Feels like", unit: "°C" },
         { key: "humidity_percent", label: "Humidity", unit: "%" },
         { key: "precipitation_mm", label: "Precipitation", unit: "mm" },
         { key: "wind_speed_kmh", label: "Wind speed", unit: "km/h" },
         { key: "cloud_cover_percent", label: "Cloud cover", unit: "%" },
         { key: "pressure_hpa", label: "Pressure", unit: "hPa" },
-        { key: "solar_radiation_wm2", label: "Solar radiation", unit: "W/mÂ²" }
+        { key: "solar_radiation_wm2", label: "Solar radiation", unit: "W/m²" }
     ];
     historyHeatmap.replaceChildren();
     historyHeatmap.style.gridTemplateColumns =
@@ -554,7 +669,7 @@ function renderHistoryHeatmap(hours) {
 
     const metricHeader = document.createElement("span");
     metricHeader.className = "history-heatmap-label history-heatmap-heading";
-    metricHeader.textContent = "Metric Â· hour";
+    metricHeader.textContent = "Metric · hour";
     historyHeatmap.appendChild(metricHeader);
     for (const hour of hours) {
         const label = document.createElement("span");
@@ -630,9 +745,9 @@ function renderWeatherHistory(history) {
     document.getElementById("historyDayMean").textContent =
         day.temperature_mean_c === null
             ? "Unavailable"
-            : `${day.temperature_mean_c} Â°C`;
+            : `${day.temperature_mean_c} °C`;
     document.getElementById("historyDayRange").textContent =
-        `${formatWeatherValue(day.temperature_max_c)} / ${formatWeatherValue(day.temperature_min_c)} Â°C`;
+        `${formatWeatherValue(day.temperature_max_c)} / ${formatWeatherValue(day.temperature_min_c)} °C`;
     document.getElementById("historyDayRain").textContent =
         day.precipitation_mm === null
             ? "Unavailable"
@@ -640,7 +755,7 @@ function renderWeatherHistory(history) {
     document.getElementById("historyDayWind").textContent =
         `${formatWeatherValue(day.wind_speed_max_kmh)} km/h`;
     document.getElementById("historyDaySun").textContent =
-        `${day.sunrise ? day.sunrise.slice(-5) : "â€”"} / ${day.sunset ? day.sunset.slice(-5) : "â€”"}`;
+        `${day.sunrise ? day.sunrise.slice(-5) : "—"} / ${day.sunset ? day.sunset.slice(-5) : "—"}`;
 
     hours.forEach((hour, index) => {
         const row = document.createElement("tr");
@@ -653,7 +768,7 @@ function renderWeatherHistory(history) {
         const values = [
             formatHourlyTime(hour.time),
             hour.condition,
-            `${formatWeatherValue(hour.temperature_c)} Â°C`,
+            `${formatWeatherValue(hour.temperature_c)} °C`,
             `${formatWeatherValue(hour.humidity_percent, 0)}%`,
             `${formatWeatherValue(hour.precipitation_mm)} mm`,
             `${formatWeatherValue(hour.wind_speed_kmh)} km/h`,
@@ -678,13 +793,13 @@ function renderWeatherHistory(history) {
         {
             key: "temperature_c",
             label: "Temperature",
-            unit: "Â°C",
+            unit: "°C",
             color: "#e6a73c"
         },
         {
             key: "feels_like_c",
             label: "Feels like",
-            unit: "Â°C",
+            unit: "°C",
             color: "#718eae"
         }
     ]);
@@ -732,7 +847,7 @@ function renderWeatherHistory(history) {
         {
             key: "solar_radiation_wm2",
             label: "Solar radiation",
-            unit: "W/mÂ²",
+            unit: "W/m²",
             color: "#dfa64c"
         }
     ]);
@@ -740,7 +855,7 @@ function renderWeatherHistory(history) {
     historyHeatmapPanel.hidden = false;
     historyHourDetails.hidden = true;
     historyStatus.textContent =
-        `${hours.length} hourly records Â· ${day.date} Â· ${history.timezone}`;
+        `${hours.length} hourly records · ${day.date} · ${history.timezone}`;
     selectHistoryHour(0);
 }
 
@@ -871,6 +986,19 @@ cityInput.addEventListener("input", function() {
     }, 250);
 });
 
+document.querySelectorAll(".city-shortcuts [data-city]").forEach(function(button) {
+    button.addEventListener("click", function() {
+        cityInput.value = button.dataset.city;
+        selectedLocation = {
+            name: button.dataset.city.split(",")[0].trim(),
+            latitude: Number(button.dataset.latitude),
+            longitude: Number(button.dataset.longitude)
+        };
+        hideCitySuggestions();
+        liveForm.requestSubmit();
+    });
+});
+
 cityInput.addEventListener("keydown", function(event) {
     if (event.key === "Escape") {
         hideCitySuggestions();
@@ -930,7 +1058,7 @@ form.addEventListener("submit", async function(event) {
         message.textContent = "The forecast could not be loaded.";
     } finally {
         button.disabled = false;
-        button.textContent = "Get visibility forecast â†’";
+        button.textContent = "Get visibility forecast →";
     }
 });
 

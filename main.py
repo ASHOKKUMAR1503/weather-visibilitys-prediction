@@ -1,3 +1,4 @@
+
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -372,17 +373,21 @@ def city_suggestions(query: str = Query(..., min_length=1, max_length=100)):
         )
 
     place_priority = {
-        "suburb": 0,
-        "neighbourhood": 0,
-        "quarter": 0,
-        "locality": 1,
-        "hamlet": 2,
-        "village": 3,
-        "town": 4,
-        "city": 5
+        "city": 0,
+        "town": 1,
+        "village": 2,
+        "hamlet": 3,
+        "locality": 4,
+        "suburb": 5,
+        "neighbourhood": 5,
+        "quarter": 5,
+        "county": 6,
+        "state": 7,
+        "country": 8
     }
     suggestions.sort(key=lambda item: (
         item["name"].casefold() != search_term.casefold(),
+        not item["label"].casefold().endswith("india"),
         place_priority.get(item.get("type"), 6),
         item["label"].casefold()
     ))
@@ -806,13 +811,22 @@ def live_weather(
         float(location["longitude"])
     )
     prediction = live_model.predict(live_input)[0]
+    local_time_value = str(current["time"]).replace(" ", "T")
+    if len(local_time_value) == 16:
+        local_time_value = f"{local_time_value}:00"
+    timezone_value = weather.get("timezone")
+    if not timezone_value:
+        timezone_value = "Asia/Kolkata" if (
+            5 <= float(location["latitude"]) <= 38
+            and 68 <= float(location["longitude"]) <= 97
+        ) else None
 
     return {
         "city": location["name"],
         "latitude": round(float(location["latitude"]), 4),
         "longitude": round(float(location["longitude"]), 4),
-        "local_time": current["time"],
-        "timezone": weather.get("timezone"),
+        "local_time": local_time_value,
+        "timezone": timezone_value,
         "temperature": temperature,
         "humidity": humidity,
         "wind_speed": round(wind_speed, 2),
@@ -1181,3 +1195,4 @@ def weather_history(
         "day": day_summary,
         "hours": hourly_records
     }
+
