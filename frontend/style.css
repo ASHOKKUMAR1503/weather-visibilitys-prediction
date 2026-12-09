@@ -316,20 +316,13 @@ h1 span {
 }
 
 .forecast-day {
-    cursor: pointer;
     transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
 }
 
-.forecast-day:hover,
 .forecast-day.is-selected {
     border-color: #80bcb3;
     box-shadow: 0 8px 18px rgba(37, 68, 87, 0.10);
     transform: translateY(-2px);
-}
-
-.forecast-day:focus-visible {
-    outline: 3px solid rgba(36, 140, 128, 0.20);
-    outline-offset: 2px;
 }
 
 .forecast-day-button {
@@ -349,6 +342,12 @@ h1 span {
     color: #fff;
     background: #167c79;
     box-shadow: none;
+}
+
+.forecast-day-button[aria-pressed="true"] {
+    color: #fff;
+    background: #167c79;
+    border-color: #167c79;
 }
 
 .selected-forecast-details {
@@ -1498,11 +1497,6 @@ body.dashboard-open .forecast-day {
     transition: transform 150ms ease, box-shadow 150ms ease;
 }
 
-body.dashboard-open .forecast-day:hover {
-    box-shadow: 0 8px 18px rgba(42, 75, 93, 0.08);
-    transform: translateY(-2px);
-}
-
 body.dashboard-open .forecast-day h4 {
     font-size: 12px;
 }
@@ -1746,9 +1740,9 @@ body.dashboard-open .history-table td {
     left: 142px;
     width: 68px;
     height: 68px;
-    background: radial-gradient(circle at 34% 30%, #fff8c7 0%, #ffd978 55%, #f6a944 100%);
+    background: radial-gradient(circle at 34% 30%, #fff0b0 0%, #ffb347 55%, #f07828 100%);
     border-radius: 50%;
-    box-shadow: 0 0 0 10px rgba(255, 216, 120, 0.1), 0 0 38px rgba(255, 213, 112, 0.44);
+    box-shadow: 0 0 0 10px rgba(255, 161, 67, 0.13), 0 0 38px rgba(255, 147, 54, 0.48);
     animation: sun-breathe 4s ease-in-out infinite;
 }
 
@@ -2431,11 +2425,6 @@ body.dashboard-open .forecast-day {
     border-radius: 15px;
     box-shadow: 0 5px 14px rgba(37, 68, 87, 0.045);
     transition: transform 160ms ease, box-shadow 160ms ease;
-}
-
-body.dashboard-open .forecast-day:hover {
-    box-shadow: 0 10px 20px rgba(37, 68, 87, 0.11);
-    transform: translateY(-3px);
 }
 
 body.dashboard-open .forecast-day:first-child {

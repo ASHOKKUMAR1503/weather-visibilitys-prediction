@@ -248,6 +248,10 @@ function showSelectedForecastDay(day) {
         `${day.night_low_c} °C`;
     document.getElementById("selectedForecastRain").textContent =
         `${day.precipitation_mm} mm`;
+    document.getElementById("selectedForecastRainChance").textContent =
+        Number.isFinite(day.precipitation_probability_percent)
+            ? `${day.precipitation_probability_percent}%`
+            : "Unavailable";
     document.getElementById("selectedForecastWind").textContent =
         `${day.wind_speed_max_kmh} km/h`;
     document.getElementById("selectedForecastSunrise").textContent =
@@ -300,13 +304,11 @@ function renderWeatherChart(container, days, series) {
 function renderSevenDayForecast(forecast) {
     const days = forecast.days;
     forecastDaysContainer.replaceChildren();
+    document.getElementById("selectedForecastDetails").hidden = !days.length;
 
     for (const day of days) {
         const card = document.createElement("article");
         card.className = "forecast-day";
-        card.tabIndex = 0;
-        card.setAttribute("role", "button");
-        card.setAttribute("aria-label", `View forecast for ${formatForecastDate(day.date)}`);
 
         const heading = document.createElement("h4");
         heading.textContent = formatForecastDate(day.date);
@@ -352,19 +354,27 @@ function renderSevenDayForecast(forecast) {
         const selectDay = function() {
             forecastDaysContainer.querySelectorAll(".forecast-day").forEach(function(item) {
                 item.classList.remove("is-selected");
-                item.setAttribute("aria-pressed", "false");
+                const dayButton = item.querySelector(".forecast-day-button");
+                if (dayButton) {
+                    dayButton.setAttribute("aria-pressed", "false");
+                    dayButton.textContent = "View day";
+                }
             });
             card.classList.add("is-selected");
-            card.setAttribute("aria-pressed", "true");
+            viewButton.setAttribute("aria-pressed", "true");
+            viewButton.textContent = "Selected day";
             showSelectedForecastDay(day);
         };
 
-        card.addEventListener("click", selectDay);
-        card.addEventListener("keydown", function(event) {
-            if (event.key === "Enter" || event.key === " ") {
-                event.preventDefault();
-                selectDay();
-            }
+        viewButton.setAttribute("aria-pressed", "false");
+        viewButton.addEventListener("click", function(event) {
+            event.preventDefault();
+            event.stopPropagation();
+            selectDay();
+            document.getElementById("selectedForecastDetails").scrollIntoView({
+                behavior: "smooth",
+                block: "nearest"
+            });
         });
 
         card.append(heading, condition, temperatures, rain, wind, sun, viewButton);
@@ -375,7 +385,11 @@ function renderSevenDayForecast(forecast) {
         const firstCard = forecastDaysContainer.querySelector(".forecast-day");
         if (firstCard) {
             firstCard.classList.add("is-selected");
-            firstCard.setAttribute("aria-pressed", "true");
+            const firstButton = firstCard.querySelector(".forecast-day-button");
+            if (firstButton) {
+                firstButton.setAttribute("aria-pressed", "true");
+                firstButton.textContent = "Selected day";
+            }
         }
         showSelectedForecastDay(days[0]);
     }
@@ -428,6 +442,7 @@ function renderSevenDayForecast(forecast) {
 async function loadSevenDayForecast(currentWeather) {
     forecastStatus.textContent = "Loading the next 7 days...";
     forecastDaysContainer.replaceChildren();
+    document.getElementById("selectedForecastDetails").hidden = true;
     temperatureChart.replaceChildren();
     precipitationChart.replaceChildren();
     windChart.replaceChildren();

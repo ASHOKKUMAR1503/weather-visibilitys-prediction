@@ -7,7 +7,7 @@
     <meta name="theme-color" content="#eef7ff">
     <meta name="description" content="Predict weather visibility from current weather conditions using machine learning.">
     <title>WeatherVision | Visibility Forecast</title>
-    <link rel="stylesheet" href="/assets/style.css?v=27">
+    <link rel="stylesheet" href="/assets/style.css?v=28">
 </head>
 <body>
 
@@ -124,9 +124,12 @@
                 <p id="forecastStatus" class="forecast-status" aria-live="polite">
                     Open the dashboard to load the forecast.
                 </p>
-                <div id="forecastDays" class="forecast-days"></div>
 
-                <section id="selectedForecastDetails" class="selected-forecast-details" hidden>
+                <section
+                    id="selectedForecastDetails"
+                    class="selected-forecast-details"
+                    aria-live="polite"
+                    hidden>
                     <div>
                         <p class="selected-forecast-label">SELECTED DAY</p>
                         <h4 id="selectedForecastDate">--</h4>
@@ -136,11 +139,14 @@
                         <p>Day high <strong id="selectedForecastDayHigh">-- °C</strong></p>
                         <p>Night low <strong id="selectedForecastNightLow">-- °C</strong></p>
                         <p>Precipitation <strong id="selectedForecastRain">-- mm</strong></p>
+                        <p>Rain chance <strong id="selectedForecastRainChance">--</strong></p>
                         <p>Wind <strong id="selectedForecastWind">-- km/h</strong></p>
                         <p>Sunrise <strong id="selectedForecastSunrise">--</strong></p>
                         <p>Sunset <strong id="selectedForecastSunset">--</strong></p>
                     </div>
                 </section>
+
+                <div id="forecastDays" class="forecast-days"></div>
 
                 <div class="forecast-chart-grid">
                     <figure class="forecast-chart-card">
@@ -415,6 +421,6 @@
 
     </div>
 
-    <script src="/assets/script.js?v=23"></script>
+    <script src="/assets/script.js?v=24"></script>
 </body>
 </html>
